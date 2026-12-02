@@ -6,8 +6,8 @@
     "price": 0,
     "billingType": "flat_rate",
     "sortOrder": 0,
-    "stripeProductId": "prod_VBk7e8yeEWCe23",
-    "stripePriceId": "price_1UBMcvERKK3AcPrBF7NNtpdL"
+    "stripeProductId": "prod_Vjoub3oX63mv08",
+    "stripePriceId": "price_1UiLGfCVGlDlMyB8hgpwgWyc"
   },
   {
     "planKey": "pro",
@@ -16,7 +16,7 @@
     "price": 1900,
     "billingType": "flat_rate",
     "sortOrder": 1,
-    "stripeProductId": "prod_VBk88agZOJFOJ8",
-    "stripePriceId": "price_1UBMe0ERKK3AcPrBxFxwLIDG"
+    "stripeProductId": "prod_VjotRgi3OWNdJp",
+    "stripePriceId": "price_1UiLFQCVGlDlMyB8WDORHjTt"
   }
 ]
