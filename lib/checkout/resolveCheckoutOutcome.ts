@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { getStripeForApp } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/session";
+import { Prisma } from "@/lib/generated/prisma/client";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type CheckoutOutcome =
@@ -78,15 +79,27 @@ function resolvePaymentStatus(
   return { paymentStatus, declineCode };
 }
 
+/** How long after checkout creation its return link may be redeemed. */
+const CHECKOUT_RETURN_MAX_AGE_SECONDS = 24 * 60 * 60;
+
 /**
- * After checkout, always reconstruct the billing_session from the Stripe session
+ * After checkout, reconstruct the billing_session from the Stripe session
  * metadata — even if a valid cookie already exists. This prevents a stale session
  * from a previous user/account from showing the wrong subscription on redirect.
+ *
+ * The checkout session ID is effectively a bearer credential (it appears in the
+ * Stripe checkout URL), so a login is only issued when:
+ * - the checkout actually completed,
+ * - it belongs to the app whose Stripe account it was retrieved from,
+ * - it is recent, and
+ * - it hasn't been redeemed before (enforced by a unique column).
  */
 export async function ensureBillingSession(
   sessionId: string,
   appId: string | undefined,
 ): Promise<{ billingType?: string } | void> {
+  if (!appId) return;
+
   const cookieStore = await cookies();
 
   try {
@@ -94,14 +107,31 @@ export async function ensureBillingSession(
     const stripeSession =
       await getStripeForApp(stripeKey).checkout.sessions.retrieve(sessionId);
 
+    if (stripeSession.status !== "complete") return;
+
+    const ageSeconds = Date.now() / 1000 - stripeSession.created;
+    if (ageSeconds > CHECKOUT_RETURN_MAX_AGE_SECONDS) return;
+
     const metaAppId = stripeSession.metadata?.appId;
     const metaUserId = stripeSession.metadata?.externalUserId;
-    if (!metaAppId || !metaUserId) return;
+    if (!metaAppId || !metaUserId || metaAppId !== appId) return;
 
-    const sessionToken = await createSession({
-      appId: metaAppId,
-      externalUserId: metaUserId,
-    });
+    let sessionToken: string;
+    try {
+      sessionToken = await createSession(
+        { appId: metaAppId, externalUserId: metaUserId },
+        { checkoutSessionId: stripeSession.id },
+      );
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        // Already redeemed — don't mint another login from the same link.
+        return;
+      }
+      throw err;
+    }
 
     cookieStore.set("billing_session", sessionToken, {
       httpOnly: true,

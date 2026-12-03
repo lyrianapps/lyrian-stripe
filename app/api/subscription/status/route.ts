@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { withApiKey } from "@/lib/auth/apiKey";
+import { resolveExternalUserId, withApiKey } from "@/lib/auth/apiKey";
 import { withRateLimit } from "@/lib/middleware/rateLimit";
 import { getClientIdentifierWithUser } from "@/lib/rateLimit";
 import { Plan } from "@/lib/generated/prisma/enums";
@@ -86,15 +86,14 @@ function buildActiveResponse(subscription: SubscriptionRow) {
 // Handler
 // =============================================================================
 
-const statusHandler = withApiKey(async (request: NextRequest, { appId }) => {
-  const externalUserId = request.nextUrl.searchParams.get("externalUserId");
-
-  if (!externalUserId) {
-    return NextResponse.json(
-      { error: "externalUserId required" },
-      { status: 400 },
-    );
-  }
+const statusHandler = withApiKey(async (request: NextRequest, auth) => {
+  const { appId } = auth;
+  const resolved = resolveExternalUserId(
+    auth,
+    request.nextUrl.searchParams.get("externalUserId"),
+  );
+  if ("error" in resolved) return resolved.error;
+  const { externalUserId } = resolved;
 
   const result = await fetchSubscriptions(appId, externalUserId);
 

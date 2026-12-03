@@ -64,6 +64,6 @@ const reportHandler = withApiKey(async (req: NextRequest, { appId }) => {
 
   // 402 signals the cap was hit so the caller can show an upgrade prompt
   return NextResponse.json(result, { status: result.allowed ? 200 : 402 });
-});
+}, { allowSession: false });
 
 export const POST = withRateLimit("usage", reportHandler);

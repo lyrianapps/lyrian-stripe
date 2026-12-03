@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getStripeForApp } from "@/lib/stripe";
 import { CheckoutRequestSchema } from "@/lib/session/schemas";
 import { env } from "@/env";
-import { withApiKey } from "@/lib/auth/apiKey";
+import { resolveExternalUserId, withApiKey } from "@/lib/auth/apiKey";
 import { withRateLimit } from "@/lib/middleware/rateLimit";
 
 async function upsertApp(appId: string) {
@@ -75,7 +75,8 @@ function errorResponse(message: string, status = 500, details?: unknown) {
   return NextResponse.json(payload, { status });
 }
 
-const checkoutHandler = withApiKey(async (req: NextRequest, { appId }) => {
+const checkoutHandler = withApiKey(async (req: NextRequest, auth) => {
+  const { appId } = auth;
   let body: unknown;
 
   try {
@@ -89,7 +90,10 @@ const checkoutHandler = withApiKey(async (req: NextRequest, { appId }) => {
     return errorResponse("Invalid request body", 400, parsed.error.flatten());
   }
 
-  const { externalUserId, priceId, email, returnUrl } = parsed.data;
+  const { priceId, email, returnUrl } = parsed.data;
+  const resolved = resolveExternalUserId(auth, parsed.data.externalUserId);
+  if ("error" in resolved) return resolved.error;
+  const { externalUserId } = resolved;
 
   await upsertApp(appId);
 
@@ -140,9 +144,11 @@ const checkoutHandler = withApiKey(async (req: NextRequest, { appId }) => {
   // {CHECKOUT_SESSION_ID} is a Stripe template literal — Stripe substitutes the
   // real session ID before redirecting. The success page uses it to verify
   // payment_status and show an error for blocked / declined cards.
+  // appId is always included so checkout-return can verify the session against
+  // this app's Stripe account and metadata.
   const successUrl = validatedReturnUrl
     ? `${successBase}?session_id={CHECKOUT_SESSION_ID}&returnUrl=${encodeURIComponent(validatedReturnUrl)}&appId=${encodeURIComponent(appId)}`
-    : `${successBase}?session_id={CHECKOUT_SESSION_ID}`;
+    : `${successBase}?session_id={CHECKOUT_SESSION_ID}&appId=${encodeURIComponent(appId)}`;
 
   // Cancel: if there's a returnUrl, send the user straight back to the app.
   // Otherwise fall back to the billing portal subscription page.

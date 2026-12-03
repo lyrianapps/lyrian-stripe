@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { withApiKey } from "@/lib/auth/apiKey";
+import { resolveExternalUserId, withApiKey } from "@/lib/auth/apiKey";
 import { withRateLimit } from "@/lib/middleware/rateLimit";
 
 /**
@@ -13,16 +13,15 @@ import { withRateLimit } from "@/lib/middleware/rateLimit";
  * - Success: { payments: [...], hasFailedPayments: boolean }
  * - No customer: { payments: [], hasFailedPayments: false }
  */
-const paymentsHandler = withApiKey(async (request: NextRequest, { appId }) => {
-  const externalUserId = request.nextUrl.searchParams.get("externalUserId");
+const paymentsHandler = withApiKey(async (request: NextRequest, auth) => {
+  const { appId } = auth;
+  const resolved = resolveExternalUserId(
+    auth,
+    request.nextUrl.searchParams.get("externalUserId"),
+  );
+  if ("error" in resolved) return resolved.error;
+  const { externalUserId } = resolved;
   const limitParam = request.nextUrl.searchParams.get("limit");
-
-  if (!externalUserId) {
-    return NextResponse.json(
-      { error: "externalUserId required" },
-      { status: 400 },
-    );
-  }
 
   const limit = limitParam ? Math.min(parseInt(limitParam, 10), 100) : 10;
 

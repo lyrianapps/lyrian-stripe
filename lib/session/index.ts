@@ -30,11 +30,14 @@ async function getJwtSecretForApp(appId: string): Promise<string> {
   return secret;
 }
 
-export async function createSession(payload: {
-  appId: string;
-  externalUserId: string;
-  email?: string;
-}) {
+export async function createSession(
+  payload: {
+    appId: string;
+    externalUserId: string;
+    email?: string;
+  },
+  options: { checkoutSessionId?: string } = {},
+) {
   try {
     // Validate payload
     SessionPayloadSchema.parse(payload);
@@ -88,6 +91,7 @@ export async function createSession(payload: {
         externalUserId: payload.externalUserId,
         expiresAt,
         email: payload.email,
+        checkoutSessionId: options.checkoutSessionId,
         billingCustomer: { connect: { id: customer.id } }, // ✅ connect to real customer
       },
     });

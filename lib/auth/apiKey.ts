@@ -9,17 +9,44 @@ export type ApiKeyValidationResult =
   | { valid: true; appId: string }
   | { valid: false; error: string; status: number };
 
+type SessionValidationResult =
+  | {
+      valid: true;
+      appId: string;
+      externalUserId: string;
+      billingCustomerId: string;
+    }
+  | { valid: false; error: string; status: number };
+
+/**
+ * API-key callers are trusted SaaS backends and may act on any user in their
+ * app. Session callers are end users and may only act on themselves.
+ */
+export type AuthContext =
+  | { appId: string; authType: "apiKey" }
+  | {
+      appId: string;
+      authType: "session";
+      externalUserId: string;
+      billingCustomerId: string;
+    };
+
 type ProtectedRouteHandler = (
   req: NextRequest,
-  context: { appId: string },
+  context: AuthContext,
 ) => Promise<NextResponse>;
+
+export type WithApiKeyOptions = {
+  /** Accept the billing_session cookie as well as x-api-key. Default true. */
+  allowSession?: boolean;
+};
 
 /**
  * Validate billing session from cookie (for internal UI)
  */
 async function validateSession(
   req: NextRequest,
-): Promise<ApiKeyValidationResult> {
+): Promise<SessionValidationResult> {
   const sessionToken = req.cookies.get("billing_session")?.value;
 
   if (!sessionToken) {
@@ -34,7 +61,41 @@ async function validateSession(
     return { valid: false, error: "Invalid or expired session", status: 401 };
   }
 
-  return { valid: true, appId: session.appId };
+  return {
+    valid: true,
+    appId: session.appId,
+    externalUserId: session.externalUserId,
+    billingCustomerId: session.billingCustomerId,
+  };
+}
+
+/**
+ * Resolve which externalUserId a request may act on.
+ *
+ * - API key: the requested ID is required and trusted.
+ * - Session: the ID always comes from the session; a different requested ID
+ *   is rejected so a portal user can't touch another user's billing.
+ */
+export function resolveExternalUserId(
+  context: AuthContext,
+  requested: string | null | undefined,
+  missingMessage = "externalUserId required",
+): { externalUserId: string } | { error: NextResponse } {
+  if (context.authType === "session") {
+    if (requested && requested !== context.externalUserId) {
+      return {
+        error: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+      };
+    }
+    return { externalUserId: context.externalUserId };
+  }
+
+  if (!requested) {
+    return {
+      error: NextResponse.json({ error: missingMessage }, { status: 400 }),
+    };
+  }
+  return { externalUserId: requested };
 }
 
 /**
@@ -42,7 +103,9 @@ async function validateSession(
  *
  * Accepts either:
  * - x-api-key header (for external SaaS backend server-to-server calls)
- * - billing_session cookie (for external SaaS users browsing the billing portal)
+ * - billing_session cookie (for external SaaS users browsing the billing portal),
+ *   unless `allowSession: false`. Session-authenticated handlers must scope
+ *   user lookups with `resolveExternalUserId`.
  *
  * Usage:
  * ```ts
@@ -52,13 +115,19 @@ async function validateSession(
  * });
  * ```
  */
-export function withApiKey(handler: ProtectedRouteHandler) {
+export function withApiKey(
+  handler: ProtectedRouteHandler,
+  { allowSession = true }: WithApiKeyOptions = {},
+) {
   return async (req: NextRequest): Promise<NextResponse> => {
     // Try API key first (for external SaaS backend server-to-server calls)
     const apiKeyResult = await validateApiKey(req);
     if (apiKeyResult.valid) {
       try {
-        return await handler(req, { appId: apiKeyResult.appId });
+        return await handler(req, {
+          appId: apiKeyResult.appId,
+          authType: "apiKey",
+        });
       } catch (error) {
         log.error({ err: error }, "Protected route error");
         return NextResponse.json(
@@ -68,11 +137,23 @@ export function withApiKey(handler: ProtectedRouteHandler) {
       }
     }
 
+    if (!allowSession) {
+      return NextResponse.json(
+        { error: apiKeyResult.error },
+        { status: apiKeyResult.status },
+      );
+    }
+
     // Fall back to session cookie (for external SaaS users browsing the billing portal)
     const sessionResult = await validateSession(req);
     if (sessionResult.valid) {
       try {
-        return await handler(req, { appId: sessionResult.appId });
+        return await handler(req, {
+          appId: sessionResult.appId,
+          authType: "session",
+          externalUserId: sessionResult.externalUserId,
+          billingCustomerId: sessionResult.billingCustomerId,
+        });
       } catch (error) {
         log.error({ err: error }, "Protected route error");
         return NextResponse.json(

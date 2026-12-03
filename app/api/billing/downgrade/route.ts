@@ -65,4 +65,4 @@ export const POST = withApiKey(async (req: NextRequest, { appId }) => {
   });
 
   return NextResponse.json({ success: true });
-});
+}, { allowSession: false });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getStripeForApp } from "@/lib/stripe";
-import { withApiKey } from "@/lib/auth/apiKey";
+import { resolveExternalUserId, withApiKey } from "@/lib/auth/apiKey";
 import { logger } from "@/app/middleware/logger";
 import { getKnownErrorResponse } from "@/lib/utils/errorHandlers";
 import { z } from "zod";
@@ -54,7 +54,8 @@ async function cancelStripeSubscription(
  * By default, cancels at period end (user keeps access until billing period ends)
  * Set cancelImmediately: true to cancel right away
  */
-const cancelHandler = withApiKey(async (req: NextRequest, { appId }) => {
+const cancelHandler = withApiKey(async (req: NextRequest, auth) => {
+  const { appId } = auth;
   let body: unknown;
 
   try {
@@ -71,7 +72,10 @@ const cancelHandler = withApiKey(async (req: NextRequest, { appId }) => {
     );
   }
 
-  const { externalUserId, cancelImmediately } = parsed.data;
+  const { cancelImmediately } = parsed.data;
+  const resolved = resolveExternalUserId(auth, parsed.data.externalUserId);
+  if ("error" in resolved) return resolved.error;
+  const { externalUserId } = resolved;
 
   try {
     // Find the billing customer (include app for email credentials)

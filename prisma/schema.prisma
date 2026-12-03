@@ -167,6 +167,9 @@ model BillingSession {
   appId             String
   externalUserId    String
   email             String?
+  // Stripe checkout session (cs_...) this login was minted from. Unique so a
+  // checkout return link can only be redeemed once.
+  checkoutSessionId String? @unique
 
   createdAt DateTime  @default(now())
   expiresAt DateTime
