@@ -18,7 +18,7 @@ export function RemainingMinutesClient({
   const handleDowngrade = useCallback(async () => {
     if (!billingCustomerId) return;
     try {
-      await downgradeSubscription(billingCustomerId);
+      await downgradeSubscription();
       window.location.reload();
     } catch (e) {
       console.error("Failed to downgrade subscription", e);

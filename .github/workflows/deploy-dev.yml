@@ -123,6 +123,8 @@ jobs:
           --platform managed \
           --allow-unauthenticated \
           --min-instances=1 \
+          --max-instances=20 \
+          --service-account stripe-run-dev@lyrian-billing.iam.gserviceaccount.com \
           --add-cloudsql-instances ${{ secrets.CLOUD_SQL_CONNECTION_NAME }} \
           --set-env-vars "NODE_ENV=production,BILLING_APP_URL=${{ secrets.BILLING_APP_URL }},ENABLE_E2E_SHORTCUTS=true" \
           --set-secrets "DATABASE_URL=DATABASE_URL:latest,SAAS_JWT_SECRET=SAAS_JWT_SECRET:latest,CRON_SECRET=CRON_SECRET:latest,RESEND_API_KEY=RESEND_API_KEY:latest,FIELD_ENCRYPTION_KEY=FIELD_ENCRYPTION_KEY:latest"
