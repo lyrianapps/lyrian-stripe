@@ -96,6 +96,24 @@ jobs:
       working-directory: example-app
       run: npx playwright install chromium --with-deps
 
+    - name: Google Auth
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: projects/494926016713/locations/global/workloadIdentityPools/github/providers/github
+        service_account: lyrian-stripe-example@lyrian-billing.iam.gserviceaccount.com
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v2
+      with:
+        project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+    # The billing service's /api/dev/e2e-* endpoints require this header value.
+    - name: Read E2E setup secret
+      run: |
+        VALUE=$(gcloud secrets versions access latest --secret=E2E_SETUP_SECRET --project="${{ secrets.GCP_PROJECT_ID }}")
+        echo "::add-mask::$VALUE"
+        echo "E2E_SETUP_SECRET=$VALUE" >> "$GITHUB_ENV"
+
     - name: Wait for services to be ready
       run: |
         echo "Waiting for deployment to settle..."

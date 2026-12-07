@@ -33,6 +33,7 @@ export const test = base.extend<TestFixtures>({
     const response = await page.request.post(
       "http://localhost:3000/api/dev/e2e-setup",
       {
+        headers: { "x-e2e-secret": process.env.E2E_SETUP_SECRET ?? "" },
         data: { appId, externalUserId },
       },
     );
@@ -95,6 +96,7 @@ export async function createTestSubscription(
   const response = await page.request.post(
     "http://localhost:3000/api/dev/e2e-setup",
     {
+      headers: { "x-e2e-secret": process.env.E2E_SETUP_SECRET ?? "" },
       data: {
         appId: userInfo.appId,
         externalUserId: userInfo.externalUserId,

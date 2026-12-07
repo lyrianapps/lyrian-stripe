@@ -202,6 +202,7 @@ test.afterAll(async ({ request }) => {
   if (!billingOriginGlobal || !createdUserId) return;
   try {
     await request.post(`${billingOriginGlobal}/api/dev/e2e-cleanup`, {
+      headers: { "x-e2e-secret": process.env.E2E_SETUP_SECRET ?? "" },
       data: { appId: BILLING_APP_ID, externalUserId: createdUserId },
     });
   } catch {

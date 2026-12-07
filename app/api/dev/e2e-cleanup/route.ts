@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { logger } from "@/app/middleware/logger";
+import { rejectUnlessE2EAuthorized } from "@/lib/dev/e2eGuard";
 
 const log = logger.child({ route: "POST /api/dev/e2e-cleanup" });
 
@@ -17,12 +18,12 @@ const E2ECleanupSchema = z.object({
  * Cascades through: BillingSession, MonthlyUsage, PaymentEvent,
  * SubscriptionEvent, Subscription, BillingCustomer.
  *
- * Only available when ENABLE_E2E_SHORTCUTS=true.
+ * Requires ENABLE_E2E_SHORTCUTS=true and an x-e2e-secret header matching
+ * E2E_SETUP_SECRET.
  */
 export async function POST(req: NextRequest) {
-  if (process.env.ENABLE_E2E_SHORTCUTS !== "true") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  const rejected = rejectUnlessE2EAuthorized(req);
+  if (rejected) return rejected;
 
   let body: unknown;
   try {

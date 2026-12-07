@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { randomBytes } from "crypto";
 import { z } from "zod";
 import { logger } from "@/app/middleware/logger";
+import { rejectUnlessE2EAuthorized } from "@/lib/dev/e2eGuard";
 import { Plan, PaymentEventType } from "@/lib/generated/prisma/enums";
 
 const log = logger.child({ route: "POST /api/dev/e2e-setup" });
@@ -28,13 +29,12 @@ const E2ESetupSchema = z.object({
  * POST /api/dev/e2e-setup
  *
  * Creates an app, billing customer, optional subscription, and returns a session token.
- * Only available in development mode.
+ * Requires ENABLE_E2E_SHORTCUTS=true and an x-e2e-secret header matching
+ * E2E_SETUP_SECRET.
  */
 export async function POST(req: NextRequest) {
-  // Only available when ENABLE_E2E_SHORTCUTS=true (set on dev/staging Cloud Run; never set on prod)
-  if (process.env.ENABLE_E2E_SHORTCUTS !== "true") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  const rejected = rejectUnlessE2EAuthorized(req);
+  if (rejected) return rejected;
 
   let body: unknown;
   try {

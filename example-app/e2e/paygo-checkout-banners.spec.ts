@@ -401,6 +401,7 @@ test.describe("Duplicate card detection — full flow", () => {
     userId: string,
   ) {
     const res = await page.request.post(`${billingOrigin}/api/dev/e2e-setup`, {
+      headers: { "x-e2e-secret": process.env.E2E_SETUP_SECRET ?? "" },
       data: {
         appId: BILLING_APP_ID,
         externalUserId: userId,
@@ -474,6 +475,7 @@ test.afterAll(async ({ request }) => {
   for (const userId of createdUserIds) {
     try {
       await request.post(`${billingOriginGlobal}/api/dev/e2e-cleanup`, {
+        headers: { "x-e2e-secret": process.env.E2E_SETUP_SECRET ?? "" },
         data: { appId: BILLING_APP_ID, externalUserId: userId },
       });
     } catch {
