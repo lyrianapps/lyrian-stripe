@@ -99,17 +99,12 @@ async function checkJwtRoundTrip(
   app: AppRow,
 ): Promise<CheckOutcome> {
   // Resolve the secret exactly the way the billing service does.
-  const perApp = app.jwtSecret ? decrypt(app.jwtSecret) : null;
-  const sharedAllowed = (process.env.SHARED_JWT_SECRET_APP_IDS ?? "")
-    .split(/[\s,]+/)
-    .includes(app.id);
-  const secret =
-    perApp ?? (sharedAllowed ? process.env.SAAS_JWT_SECRET : undefined);
+  const secret = app.jwtSecret ? decrypt(app.jwtSecret) : null;
 
   if (!secret) {
     return {
       outcome: "warn",
-      message: `App has no per-app jwtSecret and is not in SHARED_JWT_SECRET_APP_IDS — portal will reject all tokens until it is re-registered with saas_jwt_secret (or allowlisted)`,
+      message: `App has no per-app jwtSecret — portal will reject all tokens until it is re-registered with saas_jwt_secret_secret`,
     };
   }
 

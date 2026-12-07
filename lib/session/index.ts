@@ -7,30 +7,15 @@ import {
   JWTPayloadSchema,
 } from "./schemas";
 import { logger } from "@/app/middleware/logger";
-import { env } from "@/env";
 import { decrypt } from "@/lib/crypto";
 
 const log = logger.child({ module: "session" });
 
 /**
- * App IDs allowed to sign portal JWTs with the shared SAAS_JWT_SECRET.
- * Space- or comma-separated. Empty/unset means no app may use it.
- */
-function sharedSecretAppIds(): Set<string> {
-  return new Set(
-    (process.env.SHARED_JWT_SECRET_APP_IDS ?? "")
-      .split(/[\s,]+/)
-      .filter(Boolean),
-  );
-}
-
-/**
  * Resolves the JWT signing secret for a given app.
  *
- * Uses the per-app jwtSecret from the DB. The global SAAS_JWT_SECRET is known
- * to every tenant still on it, so it is only accepted for existing apps that
- * are explicitly allowlisted in SHARED_JWT_SECRET_APP_IDS — otherwise one
- * tenant could sign tokens for (or create) another app.
+ * Only the app's own jwtSecret is accepted. A shared secret would be known to
+ * every tenant, letting one tenant sign portal tokens for (or create) another.
  */
 async function getJwtSecretForApp(appId: string): Promise<string> {
   const app = await prisma.app.findUnique({
@@ -40,13 +25,10 @@ async function getJwtSecretForApp(appId: string): Promise<string> {
   if (!app) {
     throw new Error(`Unknown app ${appId}`);
   }
-  if (app.jwtSecret) {
-    return decrypt(app.jwtSecret);
+  if (!app.jwtSecret) {
+    throw new Error(`No JWT secret configured for app ${appId}`);
   }
-  if (env.SAAS_JWT_SECRET && sharedSecretAppIds().has(appId)) {
-    return env.SAAS_JWT_SECRET;
-  }
-  throw new Error(`No JWT secret configured for app ${appId}`);
+  return decrypt(app.jwtSecret);
 }
 
 export async function createSession(

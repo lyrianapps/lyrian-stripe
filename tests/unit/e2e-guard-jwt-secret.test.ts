@@ -1,5 +1,5 @@
 /**
- * Tests for the e2e endpoint guard and the shared JWT secret allowlist.
+ * Tests for the e2e endpoint guard and portal JWT secret resolution.
  *
  * @vitest-environment node
  */
@@ -60,35 +60,42 @@ describe("rejectUnlessE2EAuthorized", () => {
   });
 });
 
-describe("verifyJWT shared-secret fallback", () => {
-  const token = (iss: string) =>
-    jwt.sign({ iss, sub: "user_1" }, SHARED_SECRET);
+describe("verifyJWT secret resolution", () => {
+  const APP_SECRET = "per-app-secret-for-tests";
+  const token = (iss: string, secret: string) =>
+    jwt.sign({ iss, sub: "user_1" }, secret);
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("SHARED_JWT_SECRET_APP_IDS", "legacy_app other_legacy");
   });
 
-  it("accepts the shared secret for an allowlisted app without its own secret", async () => {
-    mockAppFindUnique.mockResolvedValue({ jwtSecret: null });
+  it("accepts tokens signed with the app's own secret", async () => {
+    mockAppFindUnique.mockResolvedValue({ jwtSecret: APP_SECRET });
     const { verifyJWT } = await import("@/lib/session");
 
-    await expect(verifyJWT(token("legacy_app"))).resolves.toMatchObject({
-      iss: "legacy_app",
+    await expect(verifyJWT(token("app_1", APP_SECRET))).resolves.toMatchObject({
+      iss: "app_1",
     });
   });
 
-  it("rejects the shared secret for an app that is not allowlisted", async () => {
+  it("rejects the shared secret even when the app has no secret of its own", async () => {
     mockAppFindUnique.mockResolvedValue({ jwtSecret: null });
     const { verifyJWT } = await import("@/lib/session");
 
-    await expect(verifyJWT(token("victim_app"))).rejects.toThrow();
+    await expect(verifyJWT(token("app_1", SHARED_SECRET))).rejects.toThrow();
+  });
+
+  it("rejects the shared secret for an app that has its own secret", async () => {
+    mockAppFindUnique.mockResolvedValue({ jwtSecret: APP_SECRET });
+    const { verifyJWT } = await import("@/lib/session");
+
+    await expect(verifyJWT(token("app_1", SHARED_SECRET))).rejects.toThrow();
   });
 
   it("rejects tokens for apps that don't exist", async () => {
     mockAppFindUnique.mockResolvedValue(null);
     const { verifyJWT } = await import("@/lib/session");
 
-    await expect(verifyJWT(token("legacy_app"))).rejects.toThrow();
+    await expect(verifyJWT(token("app_1", SHARED_SECRET))).rejects.toThrow();
   });
 });

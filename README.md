@@ -279,8 +279,7 @@ await fetch(`${process.env.BILLING_APP_URL}/api/usage/report`, {
 | `DATABASE_URL`          | ✅       | PostgreSQL connection string                                                                                                           |
 | `CRON_SECRET`           | ✅       | Secret for cron job requests                                                                                                           |
 | `FIELD_ENCRYPTION_KEY`  | ✅       | 64-hex-char key for AES-256-GCM credential encryption                                                                                  |
-| `SAAS_JWT_SECRET`       | Optional | Shared fallback JWT secret, accepted only for apps listed in `SHARED_JWT_SECRET_APP_IDS`, and for local dev tooling (`mock-login`, `create-portal`) |
-| `SHARED_JWT_SECRET_APP_IDS` | Optional | Space-separated app IDs (existing apps without a per-app `jwtSecret`) allowed to use `SAAS_JWT_SECRET`. Empty = none. Set per environment via the GitHub `vars.SHARED_JWT_SECRET_APP_IDS` variable |
+| `SAAS_JWT_SECRET`       | Optional | Used only by local dev tooling (`mock-login`, `create-portal`). Portal tokens are always verified with the app's own `jwtSecret` |
 | `E2E_SETUP_SECRET`      | Optional | Required `x-e2e-secret` header value for `/api/dev/e2e-*` (only active with `ENABLE_E2E_SHORTCUTS=true`) |
 | `STRIPE_SECRET_KEY`     | Optional | Global fallback if app has no per-app key                                                                                              |
 | `STRIPE_WEBHOOK_SECRET` | Optional | Global fallback webhook secret                                                                                                         |

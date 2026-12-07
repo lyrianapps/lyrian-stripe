@@ -48,7 +48,7 @@ on:
         required: false
         type: string
       saas_jwt_secret_secret:
-        description: 'Secret Manager name holding the JWT secret this SaaS app signs billing tokens with. Leave blank to use the global SAAS_JWT_SECRET.'
+        description: 'Secret Manager name holding the JWT secret this SaaS app signs billing tokens with. Required for new apps; leave blank on updates to keep the existing secret.'
         required: false
         type: string
       custom_domain:

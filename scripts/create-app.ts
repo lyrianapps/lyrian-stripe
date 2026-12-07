@@ -186,6 +186,14 @@ async function main() {
     ? encrypt(process.env.APP_SAAS_JWT_SECRET)
     : undefined;
   const customDomain = process.env.APP_CUSTOM_DOMAIN || undefined;
+
+  // The billing portal only accepts tokens signed with the app's own secret.
+  if (!jwtSecret && !existingApp?.jwtSecret) {
+    console.error(
+      `\n❌ App "${appId}" has no JWT secret. Provide APP_SAAS_JWT_SECRET (saas_jwt_secret_secret in the workflow) — the billing portal rejects tokens for apps without one.\n`,
+    );
+    process.exit(1);
+  }
   try {
     const rawJson = JSON.parse(readFileSync(plansFile, "utf-8"));
     const parsed = AppConfigSchema.safeParse(rawJson);

@@ -122,7 +122,7 @@ jobs:
           --max-instances=20 \
           --service-account stripe-run-prod@lyrian-billing.iam.gserviceaccount.com \
           --add-cloudsql-instances ${{ secrets.CLOUD_SQL_CONNECTION_NAME }} \
-          --set-env-vars "NODE_ENV=production,BILLING_APP_URL=${{ secrets.BILLING_APP_URL }},SHARED_JWT_SECRET_APP_IDS=${{ vars.SHARED_JWT_SECRET_APP_IDS }}" \
+          --set-env-vars "NODE_ENV=production,BILLING_APP_URL=${{ secrets.BILLING_APP_URL }}" \
           --set-secrets "DATABASE_URL=PROD_DATABASE_URL:latest,SAAS_JWT_SECRET=PROD_SAAS_JWT_SECRET:latest,CRON_SECRET=PROD_CRON_SECRET:latest,RESEND_API_KEY=PROD_RESEND_API_KEY:latest,FIELD_ENCRYPTION_KEY=PROD_FIELD_ENCRYPTION_KEY:latest"
 
   migrate:
@@ -224,5 +224,4 @@ jobs:
         BILLING_APP_URL: ${{ secrets.BILLING_APP_URL }}
         FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
         SAAS_JWT_SECRET: ${{ secrets.SAAS_JWT_SECRET }}
-        SHARED_JWT_SECRET_APP_IDS: ${{ vars.SHARED_JWT_SECRET_APP_IDS }}
       run: npx tsx scripts/post-deploy-smoke-check.ts
