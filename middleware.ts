@@ -22,12 +22,14 @@ export function middleware(req: NextRequest) {
 
     // Forward the request hostname (minus port) so route handlers can look up
     // the app by customDomain when the request comes in via a custom domain.
+    // Set on the *request* headers (route handlers read those), overwriting any
+    // client-supplied value so it can't be spoofed.
     const host = req.headers.get("host") ?? "";
     const hostname = host.split(":")[0];
 
-    const res = NextResponse.next();
-    res.headers.set("x-request-hostname", hostname);
-    return res;
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-request-hostname", hostname);
+    return NextResponse.next({ request: { headers: requestHeaders } });
   } catch (err) {
     console.error(err, "middleware");
     return NextResponse.next();
