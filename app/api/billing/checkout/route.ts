@@ -5,6 +5,7 @@ import { CheckoutRequestSchema } from "@/lib/session/schemas";
 import { env } from "@/env";
 import { resolveExternalUserId, withApiKey } from "@/lib/auth/apiKey";
 import { withRateLimit } from "@/lib/middleware/rateLimit";
+import { findOrCreateBillingCustomer } from "@/lib/billing/billingCustomer";
 
 async function upsertApp(appId: string) {
   return prisma.app.upsert({
@@ -12,37 +13,6 @@ async function upsertApp(appId: string) {
     update: {},
     create: { id: appId, name: appId },
   });
-}
-
-async function findOrCreateBillingCustomer(
-  appId: string,
-  externalUserId: string,
-  email?: string,
-) {
-  const customer = await prisma.billingCustomer.findUnique({
-    where: { appId_externalUserId: { appId, externalUserId } },
-  });
-
-  if (!customer) {
-    return prisma.billingCustomer.create({
-      data: {
-        appId,
-        externalUserId,
-        stripeCustomerId:
-          "placeholder_" + Math.random().toString(36).slice(2, 10),
-        email,
-      },
-    });
-  }
-
-  if (email && customer.email !== email) {
-    return prisma.billingCustomer.update({
-      where: { id: customer.id },
-      data: { email },
-    });
-  }
-
-  return customer;
 }
 
 /**

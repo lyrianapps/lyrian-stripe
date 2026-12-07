@@ -8,6 +8,7 @@ import {
 } from "./schemas";
 import { logger } from "@/app/middleware/logger";
 import { decrypt } from "@/lib/crypto";
+import { findOrCreateBillingCustomer } from "@/lib/billing/billingCustomer";
 
 const log = logger.child({ module: "session" });
 
@@ -49,37 +50,12 @@ export async function createSession(
       create: { id: payload.appId, name: payload.appId },
     });
 
-    // Step 1: Find the BillingCustomer for this user
-    let customer = await prisma.billingCustomer.findUnique({
-      where: {
-        appId_externalUserId: {
-          appId: payload.appId,
-          externalUserId: payload.externalUserId,
-        },
-      },
-    });
-
-    // Optional: create the customer if it doesn't exist
-    if (!customer) {
-      try {
-        customer = await prisma.billingCustomer.create({
-          data: {
-            appId: payload.appId,
-            email: payload.email,
-            externalUserId: payload.externalUserId,
-            stripeCustomerId: "placeholder_" + randomBytes(8).toString("hex"), // placeholder
-          },
-        });
-      } catch (err) {
-        console.error("Error creating BillingCustomer:", err);
-        throw err;
-      }
-    } else if (payload.email && customer.email !== payload.email) {
-      customer = await prisma.billingCustomer.update({
-        where: { id: customer.id },
-        data: { email: payload.email },
-      });
-    }
+    // Step 1: Find or create the BillingCustomer for this user
+    const customer = await findOrCreateBillingCustomer(
+      payload.appId,
+      payload.externalUserId,
+      payload.email,
+    );
 
     // Step 2: Create a BillingSession for this customer
     const sessionId = "bs_" + randomBytes(32).toString("hex");

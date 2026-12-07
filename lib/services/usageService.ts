@@ -1,5 +1,5 @@
-import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { findOrCreateBillingCustomer } from "@/lib/billing/billingCustomer";
 import { getStripeForApp } from "@/lib/stripe";
 import { logger as _logger } from "@/app/middleware/logger";
 import { BillingType } from "@/lib/generated/prisma/enums";
@@ -133,14 +133,8 @@ async function upsertBillingCustomer(
     create: { id: appId, name: appId },
   });
 
-  return prisma.billingCustomer.create({
-    data: {
-      appId,
-      externalUserId,
-      stripeCustomerId: `placeholder_${randomBytes(6).toString("hex")}`,
-    },
-    select: { id: true },
-  });
+  const { id } = await findOrCreateBillingCustomer(appId, externalUserId);
+  return { id };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
