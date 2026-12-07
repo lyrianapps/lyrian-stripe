@@ -24,28 +24,31 @@ on:
         description: 'Plans JSON filename in repo root (e.g., threads_app_plans_dev.json for staging, threads_app_plans_prod.json for production)'
         required: true
         type: string
-      resend_api_key:
-        description: 'Resend API key for this app (re_live_...). Leave blank to use the billing portal default.'
+      # Credentials are never passed as inputs: workflow_dispatch inputs are
+      # stored in the run's event payload and echoed in step env blocks. Store
+      # each value in GCP Secret Manager first and pass the secret's *name*.
+      resend_api_key_secret:
+        description: 'Secret Manager name holding this app''s Resend API key (re_live_...). Leave blank to use the billing portal default.'
         required: false
         type: string
       from_email:
         description: 'Sending email address for this app (e.g., billing@yourapp.com). Leave blank to use the billing portal default.'
         required: false
         type: string
-      stripe_secret_key:
-        description: 'Stripe secret key for this app (sk_live_... or sk_test_...). Leave blank to use the billing portal default.'
+      stripe_secret_key_secret:
+        description: 'Secret Manager name holding this app''s Stripe secret key (sk_live_... or sk_test_...). Leave blank to use the billing portal default.'
         required: false
         type: string
-      stripe_publishable_key:
-        description: 'Stripe publishable key for this app (pk_live_... or pk_test_...). Leave blank to use the billing portal default.'
+      stripe_publishable_key_secret:
+        description: 'Secret Manager name holding this app''s Stripe publishable key (pk_live_... or pk_test_...). Leave blank to use the billing portal default.'
         required: false
         type: string
-      stripe_webhook_secret:
-        description: 'Stripe webhook signing secret for this app (whsec_...). Leave blank to use the billing portal default.'
+      stripe_webhook_secret_secret:
+        description: 'Secret Manager name holding this app''s Stripe webhook signing secret (whsec_...). Leave blank to use the billing portal default.'
         required: false
         type: string
-      saas_jwt_secret:
-        description: 'JWT signing secret used by this SaaS app to sign billing tokens. Leave blank to use the global SAAS_JWT_SECRET.'
+      saas_jwt_secret_secret:
+        description: 'Secret Manager name holding the JWT secret this SaaS app signs billing tokens with. Leave blank to use the global SAAS_JWT_SECRET.'
         required: false
         type: string
       custom_domain:
@@ -92,6 +95,12 @@ jobs:
         # Must match the GitHub environment -> service account bindings in the WIF pool.
         service_account: ${{ inputs.environment == 'prod' && 'lyrian-stripe-prod@lyrian-billing.iam.gserviceaccount.com' || inputs.environment == 'stage' && 'lyrian-stripe-stage@lyrian-billing.iam.gserviceaccount.com' || 'github-actions-deploy@lyrian-billing.iam.gserviceaccount.com' }}
 
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v3
+      with:
+        project_id: ${{ secrets.GCP_PROJECT_ID }}
+        install_components: "beta"
+
     - name: Install Cloud SQL Auth Proxy
       run: |
         curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.3/cloud-sql-proxy.linux.amd64
@@ -100,30 +109,32 @@ jobs:
     - name: Register App with Plans
       env:
         DATABASE_URL: ${{ secrets.DB_MIGRATE_URL }}
-        APP_RESEND_API_KEY: ${{ inputs.resend_api_key }}
         APP_FROM_EMAIL: ${{ inputs.from_email }}
-        APP_STRIPE_SECRET_KEY: ${{ inputs.stripe_secret_key }}
-        APP_STRIPE_PK_KEY: ${{ inputs.stripe_publishable_key }}
-        APP_STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe_webhook_secret }}
-        APP_SAAS_JWT_SECRET: ${{ inputs.saas_jwt_secret }}
         APP_CUSTOM_DOMAIN: ${{ inputs.custom_domain }}
+        # Secret Manager names only — the values are fetched below.
+        RESEND_API_KEY_SECRET: ${{ inputs.resend_api_key_secret }}
+        STRIPE_SECRET_KEY_SECRET: ${{ inputs.stripe_secret_key_secret }}
+        STRIPE_PK_KEY_SECRET: ${{ inputs.stripe_publishable_key_secret }}
+        STRIPE_WEBHOOK_SECRET_SECRET: ${{ inputs.stripe_webhook_secret_secret }}
+        SAAS_JWT_SECRET_SECRET: ${{ inputs.saas_jwt_secret_secret }}
       run: |
-        # Mask sensitive values immediately so they never appear in plain text in the logs
-        if [ -n "$APP_RESEND_API_KEY" ]; then
-          echo "::add-mask::$APP_RESEND_API_KEY"
-        fi
-        if [ -n "$APP_STRIPE_SECRET_KEY" ]; then
-          echo "::add-mask::$APP_STRIPE_SECRET_KEY"
-        fi
-        if [ -n "$APP_STRIPE_PK_KEY" ]; then
-          echo "::add-mask::$APP_STRIPE_PK_KEY"
-        fi
-        if [ -n "$APP_STRIPE_WEBHOOK_SECRET" ]; then
-          echo "::add-mask::$APP_STRIPE_WEBHOOK_SECRET"
-        fi
-        if [ -n "$APP_SAAS_JWT_SECRET" ]; then
-          echo "::add-mask::$APP_SAAS_JWT_SECRET"
-        fi
+        # Read a credential from Secret Manager, mask it before anything else can
+        # print it, and export it only into this step's shell.
+        load_secret() {
+          local var="$1" name="$2" value
+          [ -n "$name" ] || return 0
+          if ! value=$(gcloud secrets versions access latest --secret="$name" --project="$PROJECT_ID" 2>/dev/null); then
+            echo "::error::Could not read Secret Manager secret '$name'"
+            exit 1
+          fi
+          echo "::add-mask::$value"
+          export "$var=$value"
+        }
+        load_secret APP_RESEND_API_KEY        "$RESEND_API_KEY_SECRET"
+        load_secret APP_STRIPE_SECRET_KEY     "$STRIPE_SECRET_KEY_SECRET"
+        load_secret APP_STRIPE_PK_KEY         "$STRIPE_PK_KEY_SECRET"
+        load_secret APP_STRIPE_WEBHOOK_SECRET "$STRIPE_WEBHOOK_SECRET_SECRET"
+        load_secret APP_SAAS_JWT_SECRET       "$SAAS_JWT_SECRET_SECRET"
 
         ./cloud-sql-proxy ${{ secrets.CLOUD_SQL_CONNECTION_NAME }} --port 5432 &
         sleep 5
@@ -160,13 +171,6 @@ jobs:
         echo "⚠️  IMPORTANT: Copy the API key from the output above!"
         echo "⚠️  It will NOT be shown again!"
 
-    - name: Set up Cloud SDK
-      if: ${{ inputs.custom_domain != '' }}
-      uses: google-github-actions/setup-gcloud@v3
-      with:
-        project_id: ${{ secrets.GCP_PROJECT_ID }}
-        install_components: "beta"
-
     - name: Map custom domain to Cloud Run service
       if: ${{ inputs.custom_domain != '' }}
       run: |
@@ -180,7 +184,7 @@ jobs:
         echo "🌐 Mapping ${{ inputs.custom_domain }} → Cloud Run service: $SERVICE"
 
         # Create the domain mapping (idempotent — safe to re-run). The `beta`
-        # component was pre-installed by the setup-gcloud action above.
+        # component was pre-installed by the "Set up Cloud SDK" step.
         gcloud beta run domain-mappings create \
           --service "$SERVICE" \
           --domain "${{ inputs.custom_domain }}" \

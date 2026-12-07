@@ -63,7 +63,7 @@ Everything is driven by a plans JSON file and the `register-app.yml` workflow (o
 
 See `scripts/example-plans.json` for a full template with all supported fields.
 
-**2. Trigger `register-app.yml`** — provide `plans_file`, `stripe_secret_key`, `stripe_publishable_key`, `stripe_webhook_secret`, and optionally `resend_api_key` / `from_email`. Credentials are masked in logs, AES-256-GCM encrypted before writing to the DB, and the plans file is automatically deleted from the repo after registration.
+**2. Store the app's credentials in GCP Secret Manager, then trigger `register-app.yml`** — provide `plans_file`, the Secret Manager _names_ holding the credentials (`stripe_secret_key_secret`, `stripe_publishable_key_secret`, `stripe_webhook_secret_secret`, and optionally `resend_api_key_secret` / `saas_jwt_secret_secret`), and optionally `from_email`. Raw credentials are never passed as workflow inputs (inputs are visible in the run's event payload and logs). The workflow reads them from Secret Manager, masks them, and AES-256-GCM encrypts them before writing to the DB; the plans file is automatically deleted from the repo after registration.
 
 **3. Register the webhook** in your Stripe dashboard:
 
