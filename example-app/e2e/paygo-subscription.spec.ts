@@ -10,6 +10,7 @@
  */
 import { test, expect } from "@playwright/test";
 import path from "path";
+import { stripeCheckoutForm } from "./stripeCheckout";
 
 const TEST_PASSWORD = "test1234";
 const BILLING_APP_ID = "example_app";
@@ -109,8 +110,10 @@ test("register → paygo upgrade → redirected back to settings", async ({
   });
 
   // Stripe hosted checkout: fill card details
+  const form = await stripeCheckoutForm(page);
+
   // Email may already be pre-filled from registration; fill if empty
-  const emailInput = page
+  const emailInput = form
     .locator('input[type="email"], input[name="email"]')
     .first();
   if (await emailInput.isVisible({ timeout: 3000 }).catch(() => false)) {
@@ -120,29 +123,26 @@ test("register → paygo upgrade → redirected back to settings", async ({
     }
   }
 
-  // Card number — Stripe Checkout renders card fields as regular inputs (not iframes)
-  // Stripe Checkout's first-paint can take 20-30s in CI cold runs
-  const cardNumberInput = page.getByRole("textbox", { name: "Card number" });
-  await expect(cardNumberInput).toBeVisible({ timeout: 45000 });
+  const cardNumberInput = form.getByRole("textbox", { name: "Card number" });
   await cardNumberInput.fill("4242424242424242");
 
-  const expiryInput = page.getByRole("textbox", { name: "Expiration" });
+  const expiryInput = form.getByRole("textbox", { name: "Expiration" });
   await expiryInput.fill("1230");
 
-  const cvcInput = page.getByRole("textbox", { name: /cvc|cvv|security/i });
+  const cvcInput = form.getByRole("textbox", { name: /cvc|cvv|security/i });
   await cvcInput.fill("123");
 
-  const cardholderInput = page.getByRole("textbox", {
-    name: /cardholder name/i,
+  const cardholderInput = form.getByRole("textbox", {
+    name: /cardholder name|name on card/i,
   });
   await cardholderInput.fill("Test User");
 
-  const zipInput = page.getByRole("textbox", { name: /zip|postal/i });
+  const zipInput = form.getByRole("textbox", { name: /zip|postal/i });
   await zipInput.fill("10001");
 
   // Uncheck "Save my information for faster checkout" (Stripe Link) — when
   // checked it requires a phone number and blocks form submission.
-  const saveLinkCheckbox = page.getByRole("checkbox", {
+  const saveLinkCheckbox = form.getByRole("checkbox", {
     name: /save my information/i,
   });
   if (await saveLinkCheckbox.isChecked().catch(() => false)) {
@@ -154,10 +154,11 @@ test("register → paygo upgrade → redirected back to settings", async ({
     fullPage: true,
   });
 
-  // Submit the checkout form
-  const submitButton = page
+  // Submit the checkout form. Match the real submit button only — a text match
+  // on "Pay" also hits Stripe's "Pay securely with Link" button.
+  const submitButton = form
     .locator(
-      'button[type="submit"], button:has-text("Subscribe"), button:has-text("Start"), button:has-text("Pay")',
+      'button[data-testid="payment-form-submit-button"], button[type="submit"]',
     )
     .first();
   await expect(submitButton).toBeEnabled({ timeout: 5000 });

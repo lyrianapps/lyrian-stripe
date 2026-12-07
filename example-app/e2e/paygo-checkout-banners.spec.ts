@@ -23,6 +23,7 @@
  *   4000000000009235 — card_declined, stolen_card
  */
 import { test, expect, type Page } from "@playwright/test";
+import { stripeCheckoutForm } from "./stripeCheckout";
 import path from "path";
 
 const TEST_PASSWORD = "test1234";
@@ -104,11 +105,11 @@ async function fillStripeCheckout(
   cardNumber: string,
   email: string,
 ) {
-  const cardInput = page.getByRole("textbox", { name: "Card number" });
-  await expect(cardInput).toBeVisible({ timeout: 45000 });
+  const form = await stripeCheckoutForm(page);
+  const cardInput = form.getByRole("textbox", { name: "Card number" });
 
   // Pre-fill email only if Stripe didn't auto-populate it
-  const emailInput = page
+  const emailInput = form
     .locator('input[type="email"], input[name="email"]')
     .first();
   if (await emailInput.isVisible({ timeout: 3000 }).catch(() => false)) {
@@ -117,23 +118,23 @@ async function fillStripeCheckout(
   }
 
   await cardInput.fill(cardNumber);
-  await page.getByRole("textbox", { name: "Expiration" }).fill("1230");
-  await page.getByRole("textbox", { name: /cvc|cvv|security/i }).fill("123");
+  await form.getByRole("textbox", { name: "Expiration" }).fill("1230");
+  await form.getByRole("textbox", { name: /cvc|cvv|security/i }).fill("123");
 
-  const cardholderInput = page.getByRole("textbox", {
-    name: /cardholder name/i,
+  const cardholderInput = form.getByRole("textbox", {
+    name: /cardholder name|name on card/i,
   });
   if (await cardholderInput.isVisible({ timeout: 2000 }).catch(() => false)) {
     await cardholderInput.fill("Test User");
   }
 
-  const zipInput = page.getByRole("textbox", { name: /zip|postal/i });
+  const zipInput = form.getByRole("textbox", { name: /zip|postal/i });
   if (await zipInput.isVisible({ timeout: 2000 }).catch(() => false)) {
     await zipInput.fill("10001");
   }
 
   // Uncheck Stripe Link "save my info" to avoid phone number prompts
-  const saveLinkCheckbox = page.getByRole("checkbox", {
+  const saveLinkCheckbox = form.getByRole("checkbox", {
     name: /save my information/i,
   });
   if (await saveLinkCheckbox.isChecked().catch(() => false)) {
@@ -422,8 +423,7 @@ test.describe("Duplicate card detection — full flow", () => {
     );
 
     // Screenshot the Stripe checkout page (showing the card form)
-    const cardInput = page.getByRole("textbox", { name: "Card number" });
-    await expect(cardInput).toBeVisible({ timeout: 45000 });
+    await stripeCheckoutForm(page);
 
     await page.screenshot({
       path: path.join("e2e", "screenshots", "dup-card-01-stripe-checkout.png"),
